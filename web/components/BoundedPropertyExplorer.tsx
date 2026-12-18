@@ -8,6 +8,7 @@ import { formatAtlasBibtex, formatAtlasCitation, stripMarkup } from "@/lib/citat
 import type { ExplorerBootstrap, FigureRequest, FigureResponse, FigureTopPoint } from "@/lib/figure-api";
 import type { PlotRecord, PropertyKey, PropertyMeta, ScaleMode } from "@/lib/data";
 import MeasurementNotes from "@/components/MeasurementNotes";
+import { LabelInfo } from "@/components/LabelInfo";
 import { Brand } from "@/components/Brand";
 import { useFigureSelection } from "@/components/useFigureSelection";
 import { FORM_LABELS, FIGURE_FORM_LABELS, REFERENCE_FORM_GROUP, figureFormGroup, DEFAULT_FIGURE_FORMS } from "@/lib/specimen-forms.mjs";
@@ -42,10 +43,21 @@ const PLOT_TYPES = [
 ] as const;
 
 const TIER_OPTIONS = [
-  { key: "peer_reviewed_research", label: "Peer-reviewed research", defaultOn: true },
-  { key: "peer_reviewed_contextual_comparator", label: "Peer-reviewed comparators", defaultOn: true },
-  { key: "commercial_contextual_comparator", label: "Commercial/spec-sheet", defaultOn: true }
+  {
+    key: "peer_reviewed_research", label: "Peer-reviewed research", defaultOn: true,
+    help: "Measurements from peer-reviewed studies of carbon nanotubes, their composites or graphene."
+  },
+  {
+    key: "peer_reviewed_contextual_comparator", label: "Peer-reviewed comparators", defaultOn: true,
+    help: "Values from peer-reviewed papers on other materials, such as conventional carbon fibers and metals, used as benchmarks."
+  },
+  {
+    key: "commercial_contextual_comparator", label: "Commercial/spec-sheet", defaultOn: true,
+    help: "Values from manufacturers or product datasheets. These specifications may not have undergone peer review."
+  }
 ];
+
+const CONTESTED_HELP = "A published study questioned how a value was measured or calculated. iCPM hides that value and any that rely on it by default. Other properties remain visible.";
 
 const FAMILY_LABELS: Record<string, string> = {
   CNT_or_CNT_hybrid: "CNT",
@@ -402,6 +414,7 @@ export function BoundedPropertyExplorer({ initialData, databaseTotals }: { initi
   }, [searchQuery]);
 
   const selectedRecord = selection.record;
+  const sourceTier = TIER_OPTIONS.find(item => item.key === selectedRecord?.public_release_tier);
   const challenge = selectedRecord?.measurement_challenge;
   const contestedCount = figure?.comparison_policy?.contested_record_ids.length ?? 0;
   const counts = figure?.counts;
@@ -653,14 +666,22 @@ export function BoundedPropertyExplorer({ initialData, databaseTotals }: { initi
           </section> : null}
 
           <section className="rail-section"><div className="rail-heading">Source class</div>
-            {TIER_OPTIONS.map((item) => <label className="check-row" key={item.key}><input type="checkbox" checked={selectedTiers.has(item.key)} onChange={() => toggle(item.key, selectedTiers, setSelectedTiers)}/><span>{item.label}</span><span className="count">{counts?.release_tiers[item.key] ?? 0}</span></label>)}
+            {TIER_OPTIONS.map(item => <div className={`check-row ${styles.sourceRow}`} key={item.key}>
+              <LabelInfo label={item.label} help={item.help} count={counts?.release_tiers[item.key] ?? 0}>
+                <label><input type="checkbox" checked={selectedTiers.has(item.key)} onChange={() => toggle(item.key, selectedTiers, setSelectedTiers)}/>{item.label}</label>
+              </LabelInfo>
+            </div>)}
           </section>
           <section className="rail-section">
             <div className="rail-heading">Measurement status</div>
-            <label className="check-row"><input type="checkbox" checked={includeContested} onChange={event => {
-              setIncludeContested(event.target.checked);
-              setSelectedId(null);
-            }}/><span>Include contested measurements</span></label>
+            <div className={`check-row ${styles.sourceRow}`}>
+              <LabelInfo label="contested measurements" help={CONTESTED_HELP}>
+                <label><input type="checkbox" checked={includeContested} onChange={event => {
+                  setIncludeContested(event.target.checked);
+                  setSelectedId(null);
+                }}/>Include contested values</label>
+              </LabelInfo>
+            </div>
             {includeContested && contestedCount > 0 ? <span className="tier-badge warning" role="status">{contestedCount} contested {contestedCount === 1 ? "point" : "points"} included</span> : null}
           </section>
           <section className="rail-section"><div className="rail-heading">Material family</div>
@@ -714,7 +735,18 @@ export function BoundedPropertyExplorer({ initialData, databaseTotals }: { initi
 
         {selectedId ? <aside id="point-details" className="detail-rail" aria-label="Focused record">
           <div className={styles.detailsHeader}><span>Selected point</span><button type="button" className="icon-button" aria-label="Close point details" title="Close point details" onClick={closePointDetails}><X size={16}/></button></div>
-          <section className="detail-section">{selectedRecord ? <><h3>{titleFor(selectedRecord)}</h3><p className="detail-meta">{sampleSummary(selectedRecord)}</p><div className="badge-line"><span className={`tier-badge ${selectedRecord.contextual_benchmark ? "context" : "primary"}`}>{selectedRecord.public_plot_badge}</span>{lowDensityBasis ? <span className="tier-badge warning">low-density basis</span> : null}{selectedRecord.missing_conditions ? <span className="tier-badge warning">missing conditions</span> : null}</div>
+          <section className="detail-section">{selectedRecord ? <><h3>{titleFor(selectedRecord)}</h3><p className="detail-meta">{sampleSummary(selectedRecord)}</p>
+          <div className="badge-line">
+            <span className={`tier-badge ${selectedRecord.contextual_benchmark ? "context" : "primary"}`}>
+              {sourceTier ? <LabelInfo label={selectedRecord.public_plot_badge} help={sourceTier.help}/> : selectedRecord.public_plot_badge}
+            </span>
+            {lowDensityBasis ? <span className="tier-badge warning">
+              <LabelInfo label="low-density basis" help="This CNT fiber has a density below 600 kg/m³. Its low mass can give it a high strength or conductivity per unit mass even when its absolute value is modest."/>
+            </span> : null}
+            {selectedRecord.missing_conditions ? <span className="tier-badge warning">
+              <LabelInfo label="missing conditions" help="Some test details are missing from this record. Check the measurement conditions and original paper before comparing samples."/>
+            </span> : null}
+          </div>
           {challenge ? <div className={styles.challenge}>
             <strong>{includeContested ? "Contested density basis" : "Density-based values excluded"}</strong>
             <p>{challenge.reason}</p>
@@ -723,7 +755,14 @@ export function BoundedPropertyExplorer({ initialData, databaseTotals }: { initi
           <dl className="metric-list">{detailKeys.map((key) => {
             const meta = metaFor(properties, key);
             const measurement = selectedRecord.measurementMetadata[key];
-            return <div key={key}><dt>{meta.label}{measurement?.measurement_warning === "contested" ? <span className="tier-badge warning">Contested</span> : null}{measurement?.reported_or_derived === "source_estimate" ? <span className={styles.estimateBadge} title={measurement.source_qualification ?? "Source-estimated value"}>Source estimate</span> : null}</dt><dd>{displayValue(selectedRecord.values[key] as number, meta)}</dd></div>;
+            return <div key={key}><dt>{meta.label}
+              {measurement?.measurement_warning === "contested" ? <span className="tier-badge warning">
+                <LabelInfo label="Contested" help={CONTESTED_HELP}/>
+              </span> : null}
+              {measurement?.reported_or_derived === "source_estimate" ? <span className={styles.estimateBadge}>
+                <LabelInfo label="Source estimate" help="The source estimated this value rather than measuring it directly. See Measurement notes for the basis of the estimate."/>
+              </span> : null}
+            </dt><dd>{displayValue(selectedRecord.values[key] as number, meta)}</dd></div>;
           })}</dl></> : <div role="status"><p className="detail-meta">{selection.error || "Loading point details..."}</p>{selection.error ? <button type="button" className="citation-button" disabled={loading} onClick={() => selection.expired ? setFigureRevision(value => value + 1) : selection.retry()}><RefreshCcw size={14}/>{selection.expired ? "Refresh figure details" : "Retry details"}</button> : null}</div>}</section>
           {selectedRecord ? <><section className="detail-section"><div className="rail-heading">Source</div><p className="source-title">{titleFor(selectedRecord)}</p><p className="detail-meta">{selectedRecord.publication_authors_short_verified || "Authors unavailable"}</p><p className="detail-meta">{[selectedRecord.publication_journal_verified, selectedRecord.publication_year_verified].filter(Boolean).join(" / ")}</p>{doiHref(selectedRecord.doi_verified || selectedRecord.doi_raw) ? <a className="doi-link" href={doiHref(selectedRecord.doi_verified || selectedRecord.doi_raw) ?? undefined} target="_blank" rel="noreferrer">{selectedRecord.doi_verified || selectedRecord.doi_raw}<ExternalLink size={11}/></a> : <p className="doi-line">Source identifier pending</p>}</section>
           <MeasurementNotes record={selectedRecord} properties={properties} axes={[xKey, yKey]}/>

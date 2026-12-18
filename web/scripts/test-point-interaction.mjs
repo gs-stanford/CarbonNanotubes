@@ -14,6 +14,21 @@ try {
   const figureCount = () => requests.filter(path => path === "/api/v1/figures").length;
   const detailCount = () => requests.filter(path => path === "/api/v1/figures/selection").length;
   const initial = figureCount();
+  const tooltip = page.getByRole("tooltip");
+  const commercial = page.getByRole("button", { name: "About Commercial/spec-sheet" });
+  await commercial.hover();
+  await tooltip.waitFor();
+  assert.match(await tooltip.innerText(), /datasheets/);
+  await commercial.click();
+  await page.keyboard.press("Escape");
+  await tooltip.waitFor({ state: "hidden" });
+  assert(await page.getByRole("checkbox", { name: "Commercial/spec-sheet" }).isChecked());
+  await page.getByRole("button", { name: "About contested measurements" }).click();
+  await tooltip.waitFor();
+  assert.match(await tooltip.innerText(), /published study/);
+  assert.equal(await page.getByRole("checkbox", { name: "Include contested values" }).isChecked(), false);
+  await page.keyboard.press("Escape");
+  assert.equal(figureCount(), initial, "Information buttons must not regenerate the plot");
   const points = await page.locator(".plot-point").evaluateAll(elements => elements.slice(0, 2).map(e => e.getAttribute("data-record-id")));
   for (const id of points) {
     await page.locator(`[data-record-id="${id}"]`).click();

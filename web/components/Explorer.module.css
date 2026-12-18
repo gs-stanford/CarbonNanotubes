@@ -69,6 +69,50 @@
 .shell :global(.check-row) { min-height: 32px; gap: 7px; font-size: 14px; margin: 2px 0; padding: 4px 0; }
 .shell :global(.check-row input), .shell :global(.figure-option-row input) { accent-color: var(--accent); width: 16px; height: 16px; }
 .shell :global(.check-row .count) { font-size: 13px; color: var(--subtle); font-variant-numeric: tabular-nums; }
+.shell .sourceRow { grid-template-columns: minmax(0, 1fr); }
+.sourceRow .explained {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 24px 21px;
+  justify-self: stretch;
+  margin-right: -10px;
+  padding-right: 10px;
+}
+.sourceRow :global(.count) { text-align: right; }
+.sourceRow label { display: grid; grid-template-columns: 16px minmax(0, 1fr); align-items: center; gap: 7px; cursor: pointer; }
+.explained { display: inline-flex; align-items: center; gap: 3px; justify-self: start; min-width: 0; }
+.infoButton {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  cursor: help;
+}
+.infoButton:hover, .infoButton:focus-visible { background: #e0f0ef; color: #076460; }
+.infoButton:focus-visible { outline: 2px solid var(--focus); }
+.shell :global(.tier-badge) .infoButton, .estimateBadge .infoButton { margin: -4px -4px -4px 0; color: inherit; }
+.infoTip {
+  position: fixed;
+  inset: auto;
+  width: min(274px, calc(100% - 16px));
+  box-sizing: border-box;
+  padding: 10px 12px;
+  margin: 0;
+  border: 0;
+  border-radius: 6px;
+  background: #24282b;
+  color: white;
+  box-shadow: 0 3px 12px #0002;
+  font: 400 14px/1.4 var(--font-sans);
+  text-align: left;
+  text-transform: none;
+  white-space: normal;
+}
 .shell :global(.material-swatch), .shell :global(.shape-swatch) { width: 9px; height: 9px; }
 .shell :global(.figure-option-row) { font-size: 14px; align-items: center; margin-top: 0; }
 .shell :global(.figure-option-row input) { margin: 0; }
