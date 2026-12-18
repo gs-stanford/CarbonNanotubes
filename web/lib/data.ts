@@ -159,6 +159,7 @@ export type Measurement = {
 };
 
 export type PlotRecord = PublicRecord & {
+  measurement_challenge?: import("./contested").MeasurementChallenge;
   values: Partial<Record<PropertyKey, number>>;
   canonicalValues: Partial<Record<PropertyKey, number>>;
   measurementWarnings: Partial<Record<PropertyKey, string>>;

@@ -54,6 +54,7 @@ export type FigureTopPoint = {
   publication_year: number | null;
   citation: string;
   comparability_grade: ComparabilityGrade;
+  contested_properties?: string;
 };
 
 export type FigureTemporaryRank = {
@@ -77,6 +78,7 @@ export type FigureCounts = {
 };
 
 export type FigureResponse = {
+  comparison_policy: { version: string; include_contested: boolean; contested_record_ids: string[] };
   api_version: "v1";
   request: FigureRequest;
   generated_at: string;

@@ -229,6 +229,18 @@
 @media (max-width: 360px) {
   .shell :global(.plot-type-tabs) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+.challenge {
+  margin: 14px 0;
+  padding-left: 12px;
+  border-left: 3px solid #bc652d;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.challenge strong { color: #93451e; }
+.challenge p { margin: 5px 0; }
+.challenge a { text-decoration: underline; color: var(--accent); }
+.shell :global(.metric-list dt .tier-badge) { display: table; margin-top: 3px; }
+
 .estimateBadge {
   display: block;
   margin-top: 4px;

@@ -62,6 +62,7 @@ export default function ApiGuide() {
 
         <section id="filters">
           <h2>Filters and top results</h2>
+          <p>By default, comparisons omit measurements whose basis has been challenged in the literature, along with values that rely on that basis. Other properties from the same sample remain eligible. For a sensitivity check, set <code>{'"filters": {"include_contested": true}'}</code> in the JSON request. The response lists affected points under <code>comparison_policy.contested_record_ids</code> and gives the published rationale in the citation notes.</p>
           <p>Select material families, form, year, or measurement ranges. The example below compares CNT and carbon fibers with reported densities from 500 to 2,000 kg/m<sup>3</sup>.</p>
           <ApiCodeBlock code={examples.filters} language="Python" label="filter example"/>
           <p><code>measurement_filter</code> uses <code>property:min:max</code> in canonical SI units. Leave a bound empty for no limit. A record missing the filtered property is excluded. <code>top=5, top_by="y"</code> returns the five highest y values; the maximum is ten.</p>

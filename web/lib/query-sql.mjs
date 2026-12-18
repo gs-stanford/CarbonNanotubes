@@ -27,6 +27,7 @@ export function buildCanonicalRecordQuery(query) {
 
   if (query.after) where.push(`r.record_id > ${parameter(query.after)}`);
   if (query.recordIds?.length) where.push(`r.record_id = ANY(${parameter(query.recordIds)}::text[])`);
+  if (query.excludedRecordIds?.length) where.push(`r.record_id <> ALL(${parameter(query.excludedRecordIds)}::text[])`);
   if (query.materialFamilies?.length) where.push(`r.material_family = ANY(${parameter(query.materialFamilies)}::text[])`);
   if (query.formFactors?.length) where.push(`r.form_factor = ANY(${parameter(query.formFactors)}::text[])`);
   if (query.releaseTiers?.length) where.push(`r.public_release_tier = ANY(${parameter(query.releaseTiers)}::text[])`);

@@ -24,6 +24,7 @@ import { pairedRequirementRecords, PERFORMANCE_PROPERTIES } from "@/lib/represen
 import { getReleaseDescriptor, queryCanonicalRecords } from "@/lib/query-store";
 import { renderSvgFigure, type FigureReferenceLine } from "@/lib/svg-renderer";
 import { figureSelections } from "@/lib/figure-selection";
+import { COMPARISON_POLICY } from "@/lib/contested";
 import { FORM_LABELS, DEFAULT_FIGURE_FORMS } from "@/lib/specimen-forms.mjs";
 import {
   figureComparability,
@@ -62,7 +63,8 @@ const ALLOWED_FILTERS = new Set([
   "strict_ready",
   "peer_reviewed",
   "normalized_eligible",
-  "exclude_source_estimates"
+  "exclude_source_estimates",
+  "include_contested"
 ]);
 
 const FAMILY_LABELS: Record<string, string> = {
@@ -217,6 +219,9 @@ function parseRequest(value: unknown): Required<Pick<FigureRequest, "kind" | "x"
         return body.release.trim();
       })();
   const filters = { ...(body.filters === undefined ? {} : objectValue(body.filters, "filters")) };
+  if (filters.include_contested !== undefined && typeof filters.include_contested !== "boolean") {
+    throw new ApiInputError("filters.include_contested must be a boolean.");
+  }
   if (!Object.hasOwn(filters, "form_factor")) filters.form_factor = [...DEFAULT_FIGURE_FORMS];
   const formParams = filterSearchParams(filters);
   const forms = formParams.getAll("form_factor").flatMap(value => value.split(",")).map(value => value.trim()).filter(Boolean);
@@ -289,8 +294,10 @@ function topPoint(
   const xValue = record.values[x];
   const yValue = record.values[y];
   if (typeof yValue !== "number" || !Number.isFinite(yValue)) throw new Error(`Top record ${record.record_id} is missing ${y}.`);
+  const contested = [x, y].filter(key => record.measurementWarnings[key] === "contested");
   return {
     rank,
+    ...(contested.length ? { contested_properties: contested.join(", ") } : {}),
     label: record.public_sample_label || record.record_label,
     material_family: FAMILY_LABELS[record.material_family] ?? record.material_family,
     form_factor: FORM_LABELS[record.form_factor] ?? record.form_factor,
@@ -421,7 +428,8 @@ export async function buildFigureResponse(rawRequest: unknown): Promise<FigureRe
   if (request.kind === "trend") {
     records = records.filter((record) => typeof record.publication_year_verified === "number" && Number.isFinite(record.publication_year_verified));
   }
-  if (!records.length) throw new ApiInputError("No records match the requested figure axes and filters.");
+  if (!records.length) throw new ApiInputError("No records match the requested figure axes and filters." +
+    (query.includeContested ? "" : " Contested measurements are off by default."));
   if ((request.x_scale === "log" || request.kind === "ashby") && request.kind !== "ranked" && request.kind !== "trend") {
     records = records.filter((record) => (record.values[request.x] ?? 0) > 0);
   }
@@ -442,6 +450,19 @@ export async function buildFigureResponse(rawRequest: unknown): Promise<FigureRe
     : null;
   const selected = requestedSelection ?? leader ?? defaultSelectedRecord(records, request.x, request.y);
   const citations = citationBundleForRecords(records);
+  const comparisonKeys = new Set(requiredProperties);
+  if (query.property) comparisonKeys.add(query.property);
+  query.measurementRanges?.forEach(range => comparisonKeys.add(range.property));
+  const contestedRecords = records.filter(record =>
+    record.measurement_challenge?.properties.some(key => comparisonKeys.has(key)));
+  const notes = new Map<string, string>();
+  for (const record of contestedRecords) {
+    const item = record.measurement_challenge;
+    if (!item) continue;
+    const text = `${item.reason} ${item.reference}. https://doi.org/${item.doi}`;
+    if (text.length > (notes.get(item.doi)?.length ?? 0)) notes.set(item.doi, text);
+  }
+  if (notes.size) citations.copy_all += "\n\nContested measurements included:\n" + [...notes.values()].join("\n");
   const selectedTop = topRecords(qualifying, request.x, request.y, Number(request.top ?? 0), (request.top_by ?? "auto") as FigureTopAxis);
   const rendered = renderFigureSvg(records, request, selected?.record_id ?? null, release);
   const images = await renderBinaryImages(rendered.exportSvg, request.formats ?? ["svg"]);
@@ -458,6 +479,11 @@ export async function buildFigureResponse(rawRequest: unknown): Promise<FigureRe
       y: { key: yMeta.key, label: yMeta.label, canonicalUnit: yMeta.canonicalUnit, displayUnit: yMeta.displayUnit }
     },
     point_count: records.length,
+    comparison_policy: {
+      version: COMPARISON_POLICY,
+      include_contested: !!query.includeContested,
+      contested_record_ids: contestedRecords.map(record => record.record_id)
+    },
     record_ids: records.map((record) => record.record_id),
     display_svg: rendered.display,
     images,

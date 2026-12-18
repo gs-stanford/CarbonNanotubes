@@ -21,6 +21,13 @@ try {
   assert.equal(firstImport.parity, "exact");
   assert.deepEqual(firstImport.counts, expectedCounts);
 
+  const contestedPlan = buildCanonicalRecordQuery({
+    limit: 10, doi: "10.1038/srep00083", requiredProperties: ["electrical_conductivity"],
+    excludedRecordIds: ["rec_0213d6e28ad9", "rec_f8b726871c86"]
+  });
+  const filtered = await database.query(contestedPlan.text, contestedPlan.values);
+  assert.deepEqual(filtered.rows.map(row => row.record_payload.record_id), ["rec_9f248bc8cb23"]);
+
   for (const excluded of [false, true]) {
     const plan = buildCanonicalRecordQuery({ limit: 2000,
       recordIds: ["rec_f2f3cce2b592", "rec_349415424f86", "rec_995fa42d32dc"],

@@ -22,6 +22,7 @@ import type { ExplorerBootstrap } from "@/lib/figure-api";
 import { readCanonicalReleaseMetadata } from "@/lib/canonical-store";
 import { ensureDatabaseSchema, hasDatabaseUrl, withDb } from "@/lib/db";
 import { buildCanonicalRecordQuery } from "@/lib/query-sql.mjs";
+import { applyComparisonPolicy, excludedForComparison } from "@/lib/contested";
 import { readPublicSubmissions } from "@/lib/submission-store";
 
 export type ReleaseDescriptor = {
@@ -63,6 +64,8 @@ export type RecordQuery = {
   peerReviewed?: boolean;
   normalizedEligible?: boolean;
   excludeSourceEstimates?: boolean;
+  includeContested?: boolean;
+  excludedRecordIds?: string[];
 };
 
 export type CanonicalRecord = {
@@ -253,6 +256,7 @@ function includesText(value: string | null | undefined, query: string | undefine
 }
 
 function matchesFallback(record: PlotRecord, query: RecordQuery): boolean {
+  if (query.excludedRecordIds?.includes(record.record_id)) return false;
   if (query.after && record.record_id <= query.after) return false;
   if (query.recordIds?.length && !query.recordIds.includes(record.record_id)) return false;
   if (query.materialFamilies?.length && !query.materialFamilies.includes(record.material_family)) return false;
@@ -345,7 +349,9 @@ function queryBundled(query: RecordQuery): RecordQueryPage {
 }
 
 export async function queryCanonicalRecords(query: RecordQuery): Promise<RecordQueryPage> {
-  return hasDatabaseUrl() ? queryPostgres(query) : queryBundled(query);
+  const scoped = { ...query, excludedRecordIds: excludedForComparison(query) };
+  const page = hasDatabaseUrl() ? await queryPostgres(scoped) : queryBundled(scoped);
+  return { ...page, records: page.records.map(item => applyComparisonPolicy(item, !!query.includeContested)) };
 }
 
 export async function getCanonicalRecord(recordId: string): Promise<CanonicalRecord | null> {

@@ -274,6 +274,7 @@ export function assessComparability(
   const linkage = linkageFor(record, measurements, mode);
   const warnings = measurements.map((measurement) => measurement.measurement_warning).filter((warning) => warning !== "none");
   const critical = record.unit_inference_review_needed
+    || warnings.includes("contested")
     || warnings.some((warning) => warning.includes("unit_inferred"))
     || ["mixed_specimens", "aggregated_across_specimens", "incompatible"].includes(linkage);
   const grade = gradeFor({

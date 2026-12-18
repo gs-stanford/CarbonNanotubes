@@ -172,6 +172,7 @@ function csvCell(value: unknown): string {
 
 function topCsv(rows: FigureTopPoint[]): string {
   const keys: Array<keyof FigureTopPoint> = ["rank", "label", "material_family", "form_factor", "x_value", "x_unit", "y_value", "y_unit", "doi", "publication_title", "publication_year", "citation"];
+  if (rows.some(row => row.contested_properties)) keys.push("contested_properties");
   return [keys.join(","), ...rows.map((row) => keys.map((key) => csvCell(row[key])).join(","))].join("\n");
 }
 
@@ -202,6 +203,7 @@ export function BoundedPropertyExplorer({ initialData, databaseTotals }: { initi
   const [numericFilters, setNumericFilters] = useState<NumericFilterState>(() => emptyNumericFilters());
   const [minimumX, setMinimumX] = useState("");
   const [showCallouts, setShowCallouts] = useState(true);
+  const [includeContested, setIncludeContested] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [figure, setFigure] = useState<FigureResponse | null>(null);
   const [figureRevision, setFigureRevision] = useState(0);
@@ -279,6 +281,7 @@ export function BoundedPropertyExplorer({ initialData, databaseTotals }: { initi
     if (yearMin !== initialYearMin) output.year_min = yearMin;
     if (yearMax !== initialYearMax) output.year_max = yearMax;
     if (normalized) output.normalized_eligible = true;
+    if (includeContested) output.include_contested = true;
     const measurementFilters: string[] = [];
     for (const key of ["density", "diameter"] as const) {
       const minRaw = numeric(numericFilters[key].min);
@@ -297,7 +300,7 @@ export function BoundedPropertyExplorer({ initialData, databaseTotals }: { initi
     if (temperatureMin !== null) output.temperature_min_c = temperatureMin;
     if (temperatureMax !== null) output.temperature_max_c = temperatureMax;
     return output;
-  }, [initialYearMax, initialYearMin, normalized, numericFilters, selectedFamilies, selectedForms, selectedTiers, yearMax, yearMin]);
+  }, [includeContested, initialYearMax, initialYearMin, normalized, numericFilters, selectedFamilies, selectedForms, selectedTiers, yearMax, yearMin]);
 
   const requestBody = useMemo<FigureRequest>(() => ({
     kind: plotType,
@@ -332,7 +335,11 @@ export function BoundedPropertyExplorer({ initialData, databaseTotals }: { initi
         setFigure(payload as FigureResponse);
         setSelectedId(current => current && !payload.record_ids.includes(current) ? null : current);
       } catch (error) {
-        if (!controller.signal.aborted) setFigureError(error instanceof Error ? error.message : "Figure request failed.");
+        if (!controller.signal.aborted) {
+          setFigure(null);
+          setSelectedId(null);
+          setFigureError(error instanceof Error ? error.message : "Figure request failed.");
+        }
       } finally {
         if (!controller.signal.aborted) setLoading(false);
       }
@@ -395,6 +402,8 @@ export function BoundedPropertyExplorer({ initialData, databaseTotals }: { initi
   }, [searchQuery]);
 
   const selectedRecord = selection.record;
+  const challenge = selectedRecord?.measurement_challenge;
+  const contestedCount = figure?.comparison_policy?.contested_record_ids.length ?? 0;
   const counts = figure?.counts;
   const figureTitle = plotType === "trend"
     ? `${yMeta.label} by publication year`
@@ -407,7 +416,7 @@ export function BoundedPropertyExplorer({ initialData, databaseTotals }: { initi
   const selectedCitation = selectedRecord
     ? figure?.citations.entries.find((entry) => entry.record_ids.includes(selectedRecord.record_id) && entry.roles.includes("original"))?.text ?? ""
     : "";
-  const lowDensityBasis = Boolean(selectedRecord
+  const lowDensityBasis = Boolean(selectedRecord && !challenge
     && selectedRecord.material_family === "CNT_or_CNT_hybrid"
     && selectedRecord.form_factor === "fiber_yarn"
     && (selectedRecord.values.density ?? Infinity) < 600
@@ -427,6 +436,7 @@ export function BoundedPropertyExplorer({ initialData, databaseTotals }: { initi
     setNumericFilters(emptyNumericFilters());
     setMinimumX("");
     setShowCallouts(true);
+    setIncludeContested(false);
     setSelectedId(null);
     setSearchQuery("");
   }
@@ -645,6 +655,14 @@ export function BoundedPropertyExplorer({ initialData, databaseTotals }: { initi
           <section className="rail-section"><div className="rail-heading">Source class</div>
             {TIER_OPTIONS.map((item) => <label className="check-row" key={item.key}><input type="checkbox" checked={selectedTiers.has(item.key)} onChange={() => toggle(item.key, selectedTiers, setSelectedTiers)}/><span>{item.label}</span><span className="count">{counts?.release_tiers[item.key] ?? 0}</span></label>)}
           </section>
+          <section className="rail-section">
+            <div className="rail-heading">Measurement status</div>
+            <label className="check-row"><input type="checkbox" checked={includeContested} onChange={event => {
+              setIncludeContested(event.target.checked);
+              setSelectedId(null);
+            }}/><span>Include contested measurements</span></label>
+            {includeContested && contestedCount > 0 ? <span className="tier-badge warning" role="status">{contestedCount} contested {contestedCount === 1 ? "point" : "points"} included</span> : null}
+          </section>
           <section className="rail-section"><div className="rail-heading">Material family</div>
             {familyOptions.map((family) => <label className="check-row compact family-check-row" key={family}><input type="checkbox" checked={selectedFamilies.has(family)} onChange={() => toggle(family, selectedFamilies, setSelectedFamilies)}/><i className={`material-swatch ${MATERIAL_CLASS[family] ?? "material-unknown"}`}/><span>{FAMILY_LABELS[family] ?? family}</span><span className="count">{counts?.material_families[family] ?? 0}</span></label>)}
           </section>
@@ -696,10 +714,16 @@ export function BoundedPropertyExplorer({ initialData, databaseTotals }: { initi
 
         {selectedId ? <aside id="point-details" className="detail-rail" aria-label="Focused record">
           <div className={styles.detailsHeader}><span>Selected point</span><button type="button" className="icon-button" aria-label="Close point details" title="Close point details" onClick={closePointDetails}><X size={16}/></button></div>
-          <section className="detail-section">{selectedRecord ? <><h3>{titleFor(selectedRecord)}</h3><p className="detail-meta">{sampleSummary(selectedRecord)}</p><div className="badge-line"><span className={`tier-badge ${selectedRecord.contextual_benchmark ? "context" : "primary"}`}>{selectedRecord.public_plot_badge}</span>{lowDensityBasis ? <span className="tier-badge warning">low-density basis</span> : null}{selectedRecord.missing_conditions ? <span className="tier-badge warning">missing conditions</span> : null}</div><dl className="metric-list">{detailKeys.map((key) => {
+          <section className="detail-section">{selectedRecord ? <><h3>{titleFor(selectedRecord)}</h3><p className="detail-meta">{sampleSummary(selectedRecord)}</p><div className="badge-line"><span className={`tier-badge ${selectedRecord.contextual_benchmark ? "context" : "primary"}`}>{selectedRecord.public_plot_badge}</span>{lowDensityBasis ? <span className="tier-badge warning">low-density basis</span> : null}{selectedRecord.missing_conditions ? <span className="tier-badge warning">missing conditions</span> : null}</div>
+          {challenge ? <div className={styles.challenge}>
+            <strong>{includeContested ? "Contested density basis" : "Density-based values excluded"}</strong>
+            <p>{challenge.reason}</p>
+            <a href={`https://doi.org/${challenge.doi}`} target="_blank" rel="noreferrer">{challenge.reference} <ExternalLink size={11}/></a>
+          </div> : null}
+          <dl className="metric-list">{detailKeys.map((key) => {
             const meta = metaFor(properties, key);
             const measurement = selectedRecord.measurementMetadata[key];
-            return <div key={key}><dt>{meta.label}{measurement?.reported_or_derived === "source_estimate" ? <span className={styles.estimateBadge} title={measurement.source_qualification ?? "Source-estimated value"}>Source estimate</span> : null}</dt><dd>{displayValue(selectedRecord.values[key] as number, meta)}</dd></div>;
+            return <div key={key}><dt>{meta.label}{measurement?.measurement_warning === "contested" ? <span className="tier-badge warning">Contested</span> : null}{measurement?.reported_or_derived === "source_estimate" ? <span className={styles.estimateBadge} title={measurement.source_qualification ?? "Source-estimated value"}>Source estimate</span> : null}</dt><dd>{displayValue(selectedRecord.values[key] as number, meta)}</dd></div>;
           })}</dl></> : <div role="status"><p className="detail-meta">{selection.error || "Loading point details..."}</p>{selection.error ? <button type="button" className="citation-button" disabled={loading} onClick={() => selection.expired ? setFigureRevision(value => value + 1) : selection.retry()}><RefreshCcw size={14}/>{selection.expired ? "Refresh figure details" : "Retry details"}</button> : null}</div>}</section>
           {selectedRecord ? <><section className="detail-section"><div className="rail-heading">Source</div><p className="source-title">{titleFor(selectedRecord)}</p><p className="detail-meta">{selectedRecord.publication_authors_short_verified || "Authors unavailable"}</p><p className="detail-meta">{[selectedRecord.publication_journal_verified, selectedRecord.publication_year_verified].filter(Boolean).join(" / ")}</p>{doiHref(selectedRecord.doi_verified || selectedRecord.doi_raw) ? <a className="doi-link" href={doiHref(selectedRecord.doi_verified || selectedRecord.doi_raw) ?? undefined} target="_blank" rel="noreferrer">{selectedRecord.doi_verified || selectedRecord.doi_raw}<ExternalLink size={11}/></a> : <p className="doi-line">Source identifier pending</p>}</section>
           <MeasurementNotes record={selectedRecord} properties={properties} axes={[xKey, yKey]}/>

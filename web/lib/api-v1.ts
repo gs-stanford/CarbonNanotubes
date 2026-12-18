@@ -143,7 +143,8 @@ export function parseRecordQuery(
     strictReady: booleanParameter(params, "strict_ready"),
     peerReviewed: booleanParameter(params, "peer_reviewed"),
     normalizedEligible: booleanParameter(params, "normalized_eligible"),
-    excludeSourceEstimates: booleanParameter(params, "exclude_source_estimates")
+    excludeSourceEstimates: booleanParameter(params, "exclude_source_estimates"),
+    includeContested: booleanParameter(params, "include_contested")
   };
 }
 
